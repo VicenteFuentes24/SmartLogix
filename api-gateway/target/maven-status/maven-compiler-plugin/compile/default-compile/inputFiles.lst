@@ -1,0 +1,5 @@
+C:\Users\fenix\OneDrive\Escritorio\smartlogix\api-gateway\src\main\java\com\smartlogix\apigateway\ApiGatewayApplication.java
+C:\Users\fenix\OneDrive\Escritorio\smartlogix\api-gateway\src\main\java\com\smartlogix\apigateway\config\RateLimiterConfig.java
+C:\Users\fenix\OneDrive\Escritorio\smartlogix\api-gateway\src\main\java\com\smartlogix\apigateway\filter\CorsResponseHeaderDedupeFilter.java
+C:\Users\fenix\OneDrive\Escritorio\smartlogix\api-gateway\src\main\java\com\smartlogix\apigateway\filter\JwtGatewayFilter.java
+C:\Users\fenix\OneDrive\Escritorio\smartlogix\api-gateway\src\main\java\com\smartlogix\apigateway\security\JwtService.java

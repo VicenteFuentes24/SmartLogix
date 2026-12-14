@@ -1,0 +1,217 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: smartlogix-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - smartlogix_redis_data:/data
+    command: redis-server --appendonly yes --save 60 1
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: smartlogix-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    volumes:
+      - smartlogix_rabbitmq_data:/var/lib/rabbitmq
+    restart: unless-stopped
+
+  users:
+    build:
+      context: ./users
+    container_name: smartlogix-users
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: ${USERS_DB_URL}
+      SPRING_DATASOURCE_USERNAME: ${USERS_DB_USERNAME:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${USERS_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-86400000}
+    restart: unless-stopped
+
+  inventory:
+    build:
+      context: ./inventory/inventory
+    container_name: smartlogix-inventory
+    ports:
+      - "8085:8085"
+    environment:
+      SPRING_DATASOURCE_URL: ${INVENTORY_DB_URL}
+      SPRING_DATASOURCE_USERNAME: ${INVENTORY_DB_USERNAME:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${INVENTORY_DB_PASSWORD}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      NOTIFICATIONS_BASE_URL: http://notifications:8086/api/notifications
+      SMARTLOGIX_EVENTS_EXCHANGE: smartlogix.events
+      LOW_STOCK_ROUTING_KEY: low.stock.detected
+    depends_on:
+      - rabbitmq
+      - notifications
+    restart: unless-stopped
+
+  orders:
+    build:
+      context: ./orders/order-service
+    container_name: smartlogix-orders
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: ${ORDERS_DB_URL}
+      SPRING_DATASOURCE_USERNAME: ${ORDERS_DB_USERNAME:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${ORDERS_DB_PASSWORD}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      INVENTORY_BASE_URL: http://inventory:8085/api/inventory/products
+      PAYMENTS_BASE_URL: http://payments:8084/api/payments
+      SHIPMENTS_BASE_URL: http://shipments:8083/api/shipments
+      SMARTLOGIX_EVENTS_EXCHANGE: smartlogix.events
+    depends_on:
+      - rabbitmq
+      - inventory
+      - payments
+      - shipments
+    restart: unless-stopped
+
+  payments:
+    build:
+      context: ./payments
+    container_name: smartlogix-payments
+    ports:
+      - "8084:8084"
+    environment:
+      SPRING_DATASOURCE_URL: ${PAYMENTS_DB_URL}
+      SPRING_DATASOURCE_USERNAME: ${PAYMENTS_DB_USERNAME:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${PAYMENTS_DB_PASSWORD}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      ORDERS_OBSERVER_URL: http://orders:8082/api/orders/observer/payment-approved
+      SMARTLOGIX_EVENTS_EXCHANGE: smartlogix.events
+    depends_on:
+      - rabbitmq
+    restart: unless-stopped
+
+  shipments:
+    build:
+      context: ./shipments/shipments
+    container_name: smartlogix-shipments
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_DATASOURCE_URL: ${SHIPMENTS_DB_URL}
+      SPRING_DATASOURCE_USERNAME: ${SHIPMENTS_DB_USERNAME:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${SHIPMENTS_DB_PASSWORD}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      ORDERS_BASE_URL: http://orders:8082/api/orders
+      SMARTLOGIX_EVENTS_EXCHANGE: smartlogix.events
+    depends_on:
+      - rabbitmq
+    restart: unless-stopped
+
+  notifications:
+    build:
+      context: ./notifications/notifications
+    container_name: smartlogix-notifications
+    ports:
+      - "8086:8086"
+    environment:
+      SPRING_DATA_REDIS_HOST: ${NOTIFICATIONS_REDIS_HOST}
+      SPRING_DATA_REDIS_PORT: ${NOTIFICATIONS_REDIS_PORT:-11004}
+      SPRING_DATA_REDIS_USERNAME: ${NOTIFICATIONS_REDIS_USERNAME:-default}
+      SPRING_DATA_REDIS_PASSWORD: ${NOTIFICATIONS_REDIS_PASSWORD}
+      SPRING_DATA_REDIS_DATABASE: ${NOTIFICATIONS_REDIS_DATABASE:-0}
+      SPRING_DATA_REDIS_SSL_ENABLED: ${NOTIFICATIONS_REDIS_SSL:-false}
+      REDIS_HOST: ${NOTIFICATIONS_REDIS_HOST}
+      REDIS_PORT: ${NOTIFICATIONS_REDIS_PORT:-11004}
+      REDIS_USERNAME: ${NOTIFICATIONS_REDIS_USERNAME:-default}
+      REDIS_PASSWORD: ${NOTIFICATIONS_REDIS_PASSWORD}
+      REDIS_DATABASE: ${NOTIFICATIONS_REDIS_DATABASE:-0}
+      REDIS_SSL: ${NOTIFICATIONS_REDIS_SSL:-false}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      SMARTLOGIX_EVENTS_EXCHANGE: smartlogix.events
+      NOTIFICATIONS_EVENTS_QUEUE: notifications.events.queue
+      LOW_STOCK_QUEUE: notifications.low-stock.queue
+      LOW_STOCK_ROUTING_KEY: low.stock.detected
+    depends_on:
+      - rabbitmq
+    restart: unless-stopped
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+    container_name: smartlogix-api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      USERS_MS_URL: http://users:8081
+      ORDERS_MS_URL: http://orders:8082
+      SHIPMENTS_MS_URL: http://shipments:8083
+      PAYMENTS_MS_URL: http://payments:8084
+      INVENTORY_MS_URL: http://inventory:8085
+      NOTIFICATIONS_MS_URL: http://notifications:8086
+      SMARTLOGIX_JWT_SECRET: ${JWT_SECRET}
+    depends_on:
+      - redis
+      - users
+      - inventory
+      - orders
+      - payments
+      - shipments
+      - notifications
+    restart: unless-stopped
+
+  front:
+    build:
+      context: ./front
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080}
+    container_name: smartlogix-front
+    ports:
+      - "5173:80"
+    depends_on:
+      - api-gateway
+    restart: unless-stopped
+
+volumes:
+  smartlogix_redis_data:
+  smartlogix_rabbitmq_data:

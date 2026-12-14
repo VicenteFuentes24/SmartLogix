@@ -1,0 +1,3 @@
+com\smartlogix\apigateway\config\RateLimiterConfigTest.class
+com\smartlogix\apigateway\filter\JwtGatewayFilterTest.class
+com\smartlogix\apigateway\filter\CorsResponseHeaderDedupeFilterTest.class

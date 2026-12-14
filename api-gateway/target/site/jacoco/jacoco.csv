@@ -1,0 +1,4 @@
+GROUP,PACKAGE,CLASS,INSTRUCTION_MISSED,INSTRUCTION_COVERED,BRANCH_MISSED,BRANCH_COVERED,LINE_MISSED,LINE_COVERED,COMPLEXITY_MISSED,COMPLEXITY_COVERED,METHOD_MISSED,METHOD_COVERED
+api-gateway,com.smartlogix.apigateway.filter,JwtGatewayFilter,97,319,47,45,21,73,40,16,2,8
+api-gateway,com.smartlogix.apigateway.filter,CorsResponseHeaderDedupeFilter,2,68,3,3,1,16,3,8,0,8
+api-gateway,com.smartlogix.apigateway.config,RateLimiterConfig,15,69,8,6,4,13,6,7,0,6

@@ -1,0 +1,230 @@
+RECOMIENDO COPIAR TOKENS EN UN TXT APARTE, CREO QUE COPIARLOS AQUI PARA PEGAR EN THUNDER DA PROBLEMAS.
+
+
+arrancar:
+
+$env:JWT_SECRET="smartlogix-users-service-secret-key-super-segura-2026"
+./mvnw spring-boot:run
+
+----------------------------------------------------------------
+
+probar si el api funciona:
+GET http://localhost:8080/actuator/health
+
+----------------------------------------------------------------
+
+registrar user:
+
+POST http://localhost:8080/api/users/register
+
+{
+  "name": "Ana",
+  "lastname": "Cliente",
+  "email": "ana.cliente@test.cl",
+  "password": "123456",
+  "phone": "+56 9 1111 2222",
+  "address": "Santiago, Chile"
+}
+
+Guardar token: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbmEuY2xpZW50ZUB0ZXN0
+LmNsIiwiaWQiOiI3MWYxZGZkNy02Y2MxLTQ1M2YtOTgxMi0wODdjMDVmMThmNzAiLCJuYW1lIjoiQW5hI
+iwibGFzdG5hbWUiOiJDbGllbnRlIiwicm9sIjoiQ0xJRU5UIiwiaWF0IjoxNzc5MDczODU5LCJleHAiOjE3NzkxNjAyNTl9.TP8L
+Sn113XBFioUwNSA0xZpOrQwdPhCUlhDjUaOGjGA"
+
+----------------------------------------------------------------
+
+login: 
+
+POST http://localhost:8080/api/users/login
+
+{
+  "email": "ana.cliente@test.cl",
+  "password": "123456"
+}
+
+token: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbmEuY2xpZW50ZUB0ZXN0LmNsIiwi
+aWQiOiI3MWYxZGZkNy02Y2MxLTQ1M2YtOTgxMi0wODdjMDVmMThmNzAiLCJuYW1lIjoiQW5hIiwibG
+FzdG5hbWUiOiJDbGllbnRlIiwicm9sIjoiQ0xJRU5UIiwiaWF0IjoxNzc5MDc0ODc0LCJ
+leHAiOjE3NzkxNjEyNzR9.4AXANYsRMax4NF_FnF7IYJGx5LCgn1ZVU8bz3D7Zlss"
+
+
+----------------------------------------------------------------
+
+ver perfil autenticado:
+
+GET http://localhost:8080/api/users/me
+
+HEADERS:
+
+Authorization:  Bearer (TOKEN) SIN COMILLAS NI COMAS
+
+----------------------------------------------------------------
+
+revisar el catalogo publico
+
+GET http://localhost:8080/api/inventory/products
+
+----------------------------------------------------------------
+
+Crear producto sin token
+
+HTTP Headers:
+
+Content-Type: application/json
+
+Body: 
+
+{
+  "name": "Polera SmartLogix",
+  "sku": "SLX-POLERA-001",
+  "stock": 20,
+  "minimumStock": 5,
+  "price": 12990
+}
+
+Debe dar error, ya que no se puede crear un producto sin token.
+
+
+----------------------------------------------------------------
+
+Crear producto con rol user normal
+
+POST http://localhost:8080/api/inventory/products
+
+headers:
+
+Authorization: Bearer (TOKEN)
+Content-Type: application/json
+
+BODY: 
+
+{
+  "name": "Polera SmartLogix",
+  "sku": "SLX-POLERA-001",
+  "stock": 20,
+  "minimumStock": 5,
+  "price": 12990
+}
+
+La respuesta debe ser un error como este: 
+{
+  "message": "Requiere rol ADMIN"
+
+
+
+}
+
+
+
+----------------------------------------------------------------
+
+
+Crear un usario ADMIN
+
+POST: http://localhost:8080/api/users/register
+
+{
+  "name": "Admin",
+  "lastname": "SmartLogix",
+  "email": "admin@smartlogix.cl",
+  "password": "123456",
+  "phone": "+56 9 9999 9999",
+  "address": "Santiago, Chile"
+}
+
+Luego en la base de datos transformar el user en admin con un update.
+
+UPDATE users
+SET rol = 'ADMIN'
+WHERE email = 'admin@smartlogix.cl';  ---> algo como esto.
+
+
+Luego hacer login y guardar el token:
+
+eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbkBzbWFydGxvZ2l4LmNsIiwiaWQiOiJmOTFlMDlmNy04YTQzLTQxZj
+YtYTQ2OC1hYjFiMTg0YTZiNjAiLCJuYW1lIjoiQWRtaW4iLCJsYXN0bm
+FtZSI6IlNtYXJ0TG9naXgiLCJyb2wiOiJBRE1JTiIsImlhdCI6MTc3OTA3NjM0NiwiZXhwIjoxNzc
+5MTYyNzQ2fQ.vY2y3sPAZAmcqE3nDdJ4obKQ3-BMsBeQA8h-2hLdyrE
+
+
+----------------------------------------------------------------
+
+Crear producto como admin:
+
+POST http://localhost:8080/api/inventory/products
+
+headers:
+
+Authorization: Bearer (TOKEN)
+Content-Type: application/json
+
+Body: 
+
+{
+  "name": "Polera SmartLogix",
+  "sku": "SLX-POLERA-001",
+  "stock": 20,
+  "minimumStock": 5,
+  "price": 12990
+}
+
+Respuesta positiva producto creado.
+
+
+Guardar el id del producto: 9f679de1-ec1b-42a9-bc05-7010921a5004
+
+
+----------------------------------------------------------------
+
+Ver producto por id
+
+GET http://localhost:8080/api/inventory/products/9f679de1-ec1b-42a9-bc05-7010921a5004
+
+
+----------------------------------------------------------------
+
+Realizar un pedido, aqui necesitamos el token de cliente, productID y UserID
+
+token user: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbkBzb
+WFydGxvZ2l4LmNsIiwiaWQiOiJmOTFlMDlmNy04YTQzLTQxZjYtYTQ2OC1hYjFiMTg
+0YTZiNjAiLCJuYW1lIjoiQWRtaW4iL
+CJsYXN0bmFtZSI6IlNtYXJ0TG9naXgiLCJyb2wiOiJBRE1JTiIsImlhdCI6MTc3OTA3N
+jM0NiwiZXhwIjoxNzc5MTYyNzQ2fQ.vY2y3sPAZAmcqE3nDdJ4obKQ3-BMsBeQA8h-2hLdyrE
+
+id user: 71f1dfd7-6cc1-453f-9812-087c05f18f70
+
+productID: 9f679de1-ec1b-42a9-bc05-7010921a5004
+
+
+Luego creamos el pedido:
+
+POST http://localhost:8080/api/orders
+
+HEADERS:
+
+Authorization: Bearer {{clientToken}}
+Content-Type: application/json
+
+Body:
+
+{
+  "userId": "{{userId}}",
+  "productId": "{{productId}}",
+  "quantity": 1,
+  "total": 12990
+}
+
+
+Se debe crear el pedido sin problema.
+
+
+
+----------------------------------------------------------------
+
+Listar pedidos:
+
+GET http://localhost:8080/api/orders
+
+Headers
+
+Authorization: Bearer {{clientToken}}

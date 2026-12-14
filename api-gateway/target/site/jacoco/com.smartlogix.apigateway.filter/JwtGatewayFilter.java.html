@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="es"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>JwtGatewayFilter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">api-gateway</a> &gt; <a href="index.source.html" class="el_package">com.smartlogix.apigateway.filter</a> &gt; <span class="el_source">JwtGatewayFilter.java</span></div><h1>JwtGatewayFilter.java</h1><pre class="source lang-java linenums">package com.smartlogix.apigateway.filter;
+
+import com.smartlogix.apigateway.security.JwtService;
+import org.springframework.cloud.gateway.filter.GatewayFilterChain;
+import org.springframework.cloud.gateway.filter.GlobalFilter;
+import org.springframework.core.Ordered;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.http.server.reactive.ServerHttpResponse;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
+
+import java.nio.charset.StandardCharsets;
+
+@Component
+public class JwtGatewayFilter implements GlobalFilter, Ordered {
+
+    private final JwtService jwtService;
+
+<span class="fc" id="L24">    public JwtGatewayFilter(JwtService jwtService) {</span>
+<span class="fc" id="L25">        this.jwtService = jwtService;</span>
+<span class="fc" id="L26">    }</span>
+
+    @Override
+    public Mono&lt;Void&gt; filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+<span class="fc" id="L30">        ServerHttpRequest request = exchange.getRequest();</span>
+<span class="fc" id="L31">        String path = request.getURI().getPath();</span>
+
+<span class="fc bfc" id="L33" title="All 2 branches covered.">        if (isPublicRequest(request)) {</span>
+<span class="fc" id="L34">            return chain.filter(exchange);</span>
+        }
+
+<span class="fc" id="L37">        String authHeader = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);</span>
+
+<span class="pc bpc" id="L39" title="1 of 4 branches missed.">        if (authHeader == null || !authHeader.startsWith(&quot;Bearer &quot;)) {</span>
+<span class="fc" id="L40">            return writeError(exchange, HttpStatus.UNAUTHORIZED, &quot;Token requerido&quot;);</span>
+        }
+
+<span class="fc" id="L43">        String token = authHeader.substring(7);</span>
+
+<span class="pc bpc" id="L45" title="1 of 2 branches missed.">        if (!jwtService.isTokenValid(token)) {</span>
+<span class="nc" id="L46">            return writeError(exchange, HttpStatus.UNAUTHORIZED, &quot;Token invalido o expirado&quot;);</span>
+        }
+
+<span class="fc" id="L49">        String role = jwtService.extractRole(token);</span>
+
+<span class="pc bpc" id="L51" title="1 of 2 branches missed.">        if (isBlockedExternalPath(path)) {</span>
+<span class="nc" id="L52">            return writeError(exchange, HttpStatus.FORBIDDEN, &quot;Ruta interna no disponible desde el Gateway&quot;);</span>
+        }
+
+<span class="pc bpc" id="L55" title="1 of 4 branches missed.">        if (isAdminOnlyRequest(request) &amp;&amp; !&quot;ADMIN&quot;.equalsIgnoreCase(role)) {</span>
+<span class="fc" id="L56">            return writeError(exchange, HttpStatus.FORBIDDEN, &quot;Requiere rol ADMIN&quot;);</span>
+        }
+
+<span class="fc" id="L59">        ServerHttpRequest mutatedRequest = request.mutate()</span>
+<span class="fc" id="L60">                .headers(headers -&gt; {</span>
+<span class="fc" id="L61">                    headers.remove(&quot;X-User-Id&quot;);</span>
+<span class="fc" id="L62">                    headers.remove(&quot;X-Role&quot;);</span>
+<span class="fc" id="L63">                    headers.remove(&quot;X-User-Email&quot;);</span>
+<span class="fc" id="L64">                    headers.remove(&quot;X-Original-Role&quot;);</span>
+<span class="fc" id="L65">                })</span>
+<span class="fc" id="L66">                .header(&quot;X-User-Id&quot;, jwtService.extractUserId(token).toString())</span>
+<span class="fc" id="L67">                .header(&quot;X-User-Email&quot;, jwtService.extractEmail(token))</span>
+<span class="fc" id="L68">                .header(&quot;X-Original-Role&quot;, role)</span>
+<span class="fc" id="L69">                .header(&quot;X-Role&quot;, mapRoleForCurrentOrderService(role))</span>
+<span class="fc" id="L70">                .build();</span>
+
+<span class="fc" id="L72">        return chain.filter(exchange.mutate().request(mutatedRequest).build());</span>
+    }
+
+    private boolean isPublicRequest(ServerHttpRequest request) {
+<span class="fc" id="L76">        HttpMethod method = request.getMethod();</span>
+<span class="fc" id="L77">        String path = request.getURI().getPath();</span>
+
+<span class="pc bpc" id="L79" title="1 of 2 branches missed.">        if (HttpMethod.OPTIONS.equals(method)) {</span>
+<span class="nc" id="L80">            return true;</span>
+        }
+
+<span class="pc bpc" id="L83" title="1 of 4 branches missed.">        if (HttpMethod.GET.equals(method) &amp;&amp; path.equals(&quot;/actuator/health&quot;)) {</span>
+<span class="nc" id="L84">            return true;</span>
+        }
+
+<span class="fc bfc" id="L87" title="All 2 branches covered.">        if (HttpMethod.POST.equals(method)</span>
+<span class="pc bpc" id="L88" title="1 of 2 branches missed.">                &amp;&amp; (path.equals(&quot;/api/users/register&quot;)</span>
+<span class="fc bfc" id="L89" title="All 2 branches covered.">                || path.equals(&quot;/api/users/login&quot;))) {</span>
+<span class="fc" id="L90">            return true;</span>
+        }
+
+<span class="fc bfc" id="L93" title="All 2 branches covered.">        if (HttpMethod.GET.equals(method)</span>
+<span class="pc bpc" id="L94" title="2 of 4 branches missed.">                &amp;&amp; (path.equals(&quot;/api/inventory/products&quot;) || path.matches(&quot;^/api/inventory/products/[0-9a-fA-F-]{36}$&quot;))) {</span>
+<span class="nc" id="L95">            return true;</span>
+        }
+
+<span class="fc" id="L98">        return false;</span>
+    }
+
+    private boolean isBlockedExternalPath(String path) {
+<span class="pc bpc" id="L102" title="1 of 2 branches missed.">        return path.startsWith(&quot;/api/orders/events&quot;)</span>
+<span class="pc bpc" id="L103" title="1 of 2 branches missed.">                || path.startsWith(&quot;/api/orders/observer&quot;)</span>
+<span class="pc bpc" id="L104" title="1 of 2 branches missed.">                || path.startsWith(&quot;/api/shipments/events&quot;)</span>
+<span class="pc bpc" id="L105" title="1 of 2 branches missed.">                || path.startsWith(&quot;/api/shipments/observer&quot;)</span>
+<span class="pc bpc" id="L106" title="1 of 2 branches missed.">                || path.startsWith(&quot;/api/payments/events&quot;)</span>
+<span class="pc bpc" id="L107" title="1 of 2 branches missed.">                || path.startsWith(&quot;/api/payments/observer&quot;)</span>
+<span class="pc bpc" id="L108" title="1 of 2 branches missed.">                || path.equals(&quot;/api/notifications/low-stock&quot;);</span>
+    }
+
+    private boolean isAdminOnlyRequest(ServerHttpRequest request) {
+<span class="fc" id="L112">        HttpMethod method = request.getMethod();</span>
+<span class="fc" id="L113">        String path = request.getURI().getPath();</span>
+
+<span class="pc bpc" id="L115" title="1 of 2 branches missed.">        if (path.startsWith(&quot;/api/notifications&quot;)) {</span>
+<span class="nc" id="L116">            return true;</span>
+        }
+
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">        if (path.startsWith(&quot;/api/payments&quot;)) {</span>
+<span class="nc" id="L120">            return true;</span>
+        }
+
+<span class="pc bpc" id="L123" title="3 of 4 branches missed.">        if (path.equals(&quot;/api/users&quot;) &amp;&amp; HttpMethod.GET.equals(method)) {</span>
+<span class="nc" id="L124">            return true;</span>
+        }
+
+<span class="pc bpc" id="L127" title="3 of 4 branches missed.">        if (path.matches(&quot;^/api/users/[0-9a-fA-F-]{36}$&quot;) &amp;&amp; HttpMethod.GET.equals(method)) {</span>
+<span class="nc" id="L128">            return true;</span>
+        }
+
+<span class="pc bpc" id="L131" title="3 of 4 branches missed.">        if (path.matches(&quot;^/api/users/[0-9a-fA-F-]{36}/active$&quot;) &amp;&amp; HttpMethod.PATCH.equals(method)) {</span>
+<span class="nc" id="L132">            return true;</span>
+        }
+
+<span class="pc bpc" id="L135" title="3 of 4 branches missed.">        if (path.equals(&quot;/api/users/register-admin&quot;) &amp;&amp; HttpMethod.POST.equals(method)) {</span>
+<span class="nc" id="L136">            return true;</span>
+        }
+
+<span class="pc bpc" id="L139" title="1 of 2 branches missed.">        if (path.equals(&quot;/api/inventory/products/low-stock&quot;)) {</span>
+<span class="nc" id="L140">            return true;</span>
+        }
+
+<span class="pc bpc" id="L143" title="1 of 4 branches missed.">        if (path.startsWith(&quot;/api/inventory/products&quot;) &amp;&amp; !HttpMethod.GET.equals(method)) {</span>
+<span class="fc" id="L144">            return true;</span>
+        }
+
+<span class="pc bpc" id="L147" title="1 of 2 branches missed.">        if (path.matches(&quot;^/api/orders/[0-9a-fA-F-]{36}/status$&quot;)) {</span>
+<span class="nc" id="L148">            return true;</span>
+        }
+
+<span class="pc bpc" id="L151" title="5 of 6 branches missed.">        if (path.equals(&quot;/api/shipments&quot;) &amp;&amp; (HttpMethod.GET.equals(method) || HttpMethod.POST.equals(method))) {</span>
+<span class="nc" id="L152">            return true;</span>
+        }
+
+<span class="pc bpc" id="L155" title="1 of 2 branches missed.">        if (path.matches(&quot;^/api/shipments/[0-9a-fA-F-]{36}/status$&quot;)) {</span>
+<span class="nc" id="L156">            return true;</span>
+        }
+
+<span class="fc" id="L159">        return false;</span>
+    }
+
+    private String mapRoleForCurrentOrderService(String role) {
+<span class="pc bpc" id="L163" title="1 of 2 branches missed.">        if (&quot;CLIENT&quot;.equalsIgnoreCase(role)) {</span>
+<span class="fc" id="L164">            return &quot;USER&quot;;</span>
+        }
+<span class="nc" id="L166">        return role;</span>
+    }
+
+    private Mono&lt;Void&gt; writeError(ServerWebExchange exchange, HttpStatus status, String message) {
+<span class="fc" id="L170">        ServerHttpRequest request = exchange.getRequest();</span>
+<span class="fc" id="L171">        ServerHttpResponse response = exchange.getResponse();</span>
+<span class="fc" id="L172">        String origin = request.getHeaders().getOrigin();</span>
+
+<span class="pc bpc" id="L174" title="3 of 4 branches missed.">        if (origin != null &amp;&amp; isAllowedBrowserOrigin(origin)) {</span>
+<span class="nc" id="L175">            response.getHeaders().setAccessControlAllowOrigin(origin);</span>
+<span class="nc" id="L176">            response.getHeaders().setAccessControlAllowCredentials(true);</span>
+<span class="nc" id="L177">            response.getHeaders().add(HttpHeaders.VARY, HttpHeaders.ORIGIN);</span>
+        }
+
+<span class="fc" id="L180">        response.setStatusCode(status);</span>
+<span class="fc" id="L181">        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);</span>
+<span class="fc" id="L182">        String body = &quot;{\&quot;message\&quot;:\&quot;&quot; + message + &quot;\&quot;}&quot;;</span>
+<span class="fc" id="L183">        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);</span>
+<span class="fc" id="L184">        return response.writeWith(Mono.just(response.bufferFactory().wrap(bytes)));</span>
+    }
+
+    private boolean isAllowedBrowserOrigin(String origin) {
+<span class="nc bnc" id="L188" title="All 4 branches missed.">        return origin.startsWith(&quot;http://localhost:&quot;) || origin.startsWith(&quot;http://127.0.0.1:&quot;);</span>
+    }
+
+    @Override
+    public int getOrder() {
+<span class="nc" id="L193">        return -1;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>
